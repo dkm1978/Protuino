@@ -1,1 +1,1 @@
-![baner.jpg](baner_szeroki.jpg)
+![baner.jpg](protuino.jpg)
