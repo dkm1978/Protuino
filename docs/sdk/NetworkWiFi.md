@@ -1,9 +1,7 @@
-# ProteusPL SDK — Wi-Fi connection and automatic reconnect (planned v1)
+# ProteusPL SDK — Wi-Fi connection and automatic reconnect (v1)
 
 Status: user-directed design for Goclever TQ700 preview94, 2026-12-30.
-Not implemented or hardware verified yet. Goclever owns its backend; UEFI
-remains the reference platform and its implementation stays with its owner.
-Other ports should review and align this planned source-level contract.
+Goclever preview94 implements this contract; host models pass initial join, DHCP/ARP/ping, lwIP attach, policy/end and reconnect after peer loss. Physical validation and the full ARM build are pending. UEFI remains the reference platform and its implementation stays with its owner. Other ports should align this source-level contract; unsupported calls return unsupported and WARN.
 
 ## Public C++ API
 
@@ -21,7 +19,7 @@ bool end(); // existing
 | begin | ssid: non-null NUL-terminated SSID, 1–32 bytes; password: non-null NUL-terminated password, WPA2-Personal passphrase 8–63 printable ASCII characters on initial Goclever implementation | Accept and start a Wi-Fi connection request, returning true on acceptance, not proof of readiness. Copy needed input before returning, so caller strings may be released. Invalid inputs return false with invalid parameter. A backend must not block the application waiting for AP authentication or DHCP. Unsupported security modes return unsupported and WARN. The existing begin(NetworkMode) overload retains its prior contract. |
 | reconnect | enabled: true enables automatic Wi-Fi reconnection, false disables future automatic attempts | true on accepted policy change, false on error/unsupported. It does not report link readiness or immediately disconnect an established link. Setting true before begin is valid; default false preserves explicit opt-in. If a valid connection request remains active and the link drops unexpectedly, enabled policy schedules recovery. False prevents further automatic attempts and cancels an in-progress automatic attempt safely; an explicit initial begin can still complete. |
 | isConnected | none | True only when the requested connection is established and usable at the IP layer (DHCP or other valid IP configuration); false while associating, acquiring an address, reconnecting or disconnected. Use this method for readiness, not begin's acceptance return. |
-| end | none | Explicitly stops the active Wi-Fi request and reconnection attempts, closes TCP/UDP and releases resources and retained credentials. Policy setting may remain for a later explicit begin, but no connection may start again without a new begin. True on completed cleanup; false on error. Existing lifecycle guarantees and buffer ownership from NetworkAsync apply. |
+| end | none | Explicitly stops the active Wi-Fi request and reconnection attempts, closes TCP/UDP and releases resources and retained credentials. Policy setting may remain for a later explicit begin, but no connection may start again without a new begin. True on completed cleanup; false with not-ready while asynchronous cleanup is pending (call end again), or false on error. Existing lifecycle guarantees and buffer ownership from NetworkAsync apply. |
 
 The initial implementation targets WPA2-Personal/CCMP, not a promise of
 WPA3, enterprise or every Wi-Fi mode. Do not silently downgrade encryption.
@@ -45,8 +43,7 @@ require a separately documented, explicit application policy.
   fail-closed radio security and TX controls.
 - Implement pacing/backoff with a bounded delay; no busy loops, repeated
   immediate scans or CPU0 waits. Invalid credentials should not cause an
-  aggressive retry loop. Exact retry timing is backend-specific and must be
-  documented and tested. Goclever runs Wi-Fi/crypto/lwIP on CPU1 in bounded
+  aggressive retry loop. Exact retry timing is backend-specific and must be documented and tested. Goclever P94 uses 2, 4, 8, 16, then 30 seconds; unsafe or unverified cleanup blocks automatic attempts until explicit recovery. Goclever runs Wi-Fi/crypto/lwIP on CPU1 in bounded
   cooperative steps, preserving display, touch, SD and audio deadlines.
 - Do not silently reconnect after explicit end. Consecutive begin calls
   must not leave overlapping sessions; an active request may be rejected
